@@ -6,33 +6,30 @@ This project implements an agent-based predator–prey ecosystem simulation usin
 
 The simulation models interactions between two animal species:
 
-- **Sheep:** Herbivores that move around the environment, consume grass, reproduce, and lose energy over time.
+- **Sheep:** Herbivores that move around the environment, consume grass, reproduce, and manage their energy.
 - **Wolves:** Predators that hunt sheep, consume energy, reproduce, and depend on prey availability for survival.
 
-The objective is to study how changes in environmental conditions and population parameters affect the evolution and stability of the ecosystem.
+The objective is to investigate how changes in population sizes and environmental conditions influence ecosystem dynamics and population stability.
 
 ## 2. Technologies Used
 
-- Python
-- Mesa — Agent-based modeling framework
-- Solara — Interactive visualization
-- Matplotlib — Data visualization
-- Pandas — Data collection and analysis
+- Python 3.13
+- Mesa 3.5.2 – Agent-based modeling framework
+- Solara 1.66.3 – Interactive visualization
+- Matplotlib 3.11.2 – Data visualization
+- Pandas 3.1.1 – Data collection and analysis
 
 ## 3. Project Structure
 
 ```text
-predator_prey_sim/
-│
+predator-prey-simulation/
 ├── agents.py              # Animal, Sheep, and Wolf classes
 ├── model.py               # Ecosystem model and simulation rules
 ├── app.py                 # Interactive visualization
 ├── analysis.py            # Experiments and statistical analysis
-│
-├── tests/                 # Automated unit and integration tests
+├── tests/                 # Automated tests
 ├── results/               # Simulation results (CSV files)
 ├── plots/                 # Generated graphs
-│
 ├── README.md
 ├── requirements.txt
 └── .gitignore
@@ -51,23 +48,45 @@ predator_prey_sim/
 
 ## 5. Experimental Analysis
 
-Three experimental scenarios are used to investigate the ecosystem's behavior:
+Three experimental scenarios investigate the ecosystem's behavior:
 
-1. **Baseline:** Standard initial population and grass regeneration parameters.
-2. **High Predator Pressure:** Increased initial wolf population.
-3. **Food Scarcity:** Grass regeneration disabled to simulate a resource-depleted environment.
+- **Baseline:** 180 initial sheep, 36 initial wolves, and a grass regeneration rate of 1.0.
+- **High Predator Pressure:** 180 initial sheep, 72 initial wolves, and a grass regeneration rate of 1.0.
+- **Food Scarcity:** 180 initial sheep, 36 initial wolves, and no grass regeneration.
 
-Each experiment consists of 10 independent simulation runs, using different random seeds, over 100 simulation steps.
+Each experiment consists of 10 independent runs using different random seeds, with 100 simulation steps per run.
 
-The results are summarized using averages and standard deviations and visualized through comparative graphs.
+The results are evaluated using population averages, standard deviations, energy levels, grass availability, and cumulative ecosystem events.
+
+### Final Population Comparison
+
+| Experiment | Sheep (Mean ± SD) | Wolves (Mean ± SD) |
+|---|---:|---:|
+| Baseline | 64.30 ± 14.23 | 5.30 ± 1.49 |
+| High Predator Pressure | 17.10 ± 7.69 | 0.10 ± 0.32 |
+| Food Scarcity | 62.70 ± 10.89 | 5.00 ± 1.83 |
+
+### Main Observations
+
+- **Baseline:** Both species remain present on average, although their populations decline from their initial values.
+- **High Predator Pressure:** The increased wolf population leads to a substantial reduction in sheep and eventually leaves almost no wolves either, due to declining prey availability.
+- **Food Scarcity:** The absence of grass regeneration reduces available resources and average sheep energy, while both species remain present on average.
+
+### Generated Graphs
+
+The analysis produces three comparative graphs:
+
+- `plots/experiment_population_comparison.png`
+- `plots/experiment_energy_comparison.png`
+- `plots/experiment_grass_comparison.png`
 
 ## 6. Installation
 
 Clone the repository:
 
 ```bash
-git clone https://github.com/abdelkader4real
-cd predator_prey_sim
+git clone https://github.com/abdelkader4real/predator-prey-simulation.git
+cd predator-prey-simulation
 ```
 
 Create and activate a virtual environment:
@@ -105,10 +124,22 @@ python -m unittest discover -s tests -v
 
 ## 8. Testing
 
-The project includes automated unit and integration tests covering initialization, movement, hunting, feeding, reproduction, mortality, grass regeneration, data collection, and overall ecosystem behavior.
+The project includes automated unit and integration tests covering:
 
-**Current test status:** 57 tests passed.
+- Initialization
+- Movement
+- Hunting
+- Feeding
+- Reproduction
+- Mortality
+- Grass regeneration
+- Data collection
+- Overall ecosystem behavior
+
+**Current test status: 57 tests passed.**
 
 ## 9. Project Scope and Limitations
 
-This project is an educational simulation designed to explore basic agent-based modeling concepts. Its behavioral rules are simplified representations of ecological interactions and are not intended to reproduce a real ecosystem precisely.
+This project is an educational simulation designed to explore fundamental agent-based modeling concepts.
+
+Its behavioral rules are simplified representations of ecological interactions and are not intended to reproduce a real ecosystem precisely. The experimental results should therefore be interpreted within the assumptions and limitations of the implemented model.
