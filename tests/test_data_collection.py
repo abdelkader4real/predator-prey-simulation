@@ -1,3 +1,4 @@
+
 import unittest
 
 from model import EcosystemModel
@@ -24,8 +25,8 @@ class TestDataCollection(unittest.TestCase):
         data = self.model.datacollector.get_model_vars_dataframe()
         initial = data.iloc[0]
 
-        self.assertEqual(initial["Sheep"], 2)
-        self.assertEqual(initial["Wolves"], 1)
+        self.assertEqual(initial["Sheep Population"], 2)
+        self.assertEqual(initial["Wolf Population"], 1)
         self.assertEqual(initial["Total Population"], 3)
 
     def test_new_step_is_collected(self):
@@ -44,7 +45,7 @@ class TestDataCollection(unittest.TestCase):
 
         self.assertEqual(
             latest["Total Population"],
-            latest["Sheep"] + latest["Wolves"]
+            latest["Sheep Population"] + latest["Wolf Population"]
         )
 
     def test_agent_data_is_collected(self):
@@ -60,3 +61,4 @@ class TestDataCollection(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
