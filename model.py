@@ -33,6 +33,7 @@ class EcosystemModel(mesa.Model):
         height=40,
         initial_sheep=180,
         initial_wolves=36,
+        grass_regrowth_rate=1.0,
         rng=None
     ):
         super().__init__(rng=rng)
@@ -83,7 +84,7 @@ class EcosystemModel(mesa.Model):
         # ==============================================
 
         self.max_grass_capacity = 10.0
-        self.grass_regrowth_rate = 1.0
+        self.grass_regrowth_rate = grass_regrowth_rate
 
         self.sheep_max_grass_intake = 4.0
         self.energy_per_grass_unit = 5.0
