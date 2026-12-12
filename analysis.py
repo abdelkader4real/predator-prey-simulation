@@ -13,15 +13,35 @@ from model import EcosystemModel
 
 NUMBER_OF_STEPS = 100
 
-# Independent simulation runs.
+# Ten independent runs for each experiment.
 SEEDS = list(range(1, 11))
 
-# Initial ecosystem configuration.
-MODEL_PARAMETERS = {
+# Common parameters shared by all experiments.
+BASE_PARAMETERS = {
     "width": 40,
     "height": 40,
-    "initial_sheep": 180,
-    "initial_wolves": 36
+    "initial_sheep": 180
+}
+
+# Three experimental configurations.
+EXPERIMENTS = {
+    "Baseline": {
+        **BASE_PARAMETERS,
+        "initial_wolves": 36,
+        "grass_regrowth_rate": 1.0
+    },
+
+    "High Predator Pressure": {
+        **BASE_PARAMETERS,
+        "initial_wolves": 72,
+        "grass_regrowth_rate": 1.0
+    },
+
+    "Food Scarcity": {
+        **BASE_PARAMETERS,
+        "initial_wolves": 36,
+        "grass_regrowth_rate": 0.0
+    }
 }
 
 
@@ -34,7 +54,6 @@ BASE_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = BASE_DIR / "results"
 PLOTS_DIR = BASE_DIR / "plots"
 
-# Create output directories if they do not exist.
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -48,17 +67,17 @@ POPULATION_COLUMNS = [
     "Wolf Population"
 ]
 
+ENERGY_COLUMNS = [
+    "Average Sheep Energy",
+    "Average Wolf Energy"
+]
+
 EVENT_COLUMNS = [
     "Sheep Births",
     "Wolf Births",
     "Sheep Hunted",
     "Sheep Deaths",
     "Wolf Deaths"
-]
-
-ENERGY_COLUMNS = [
-    "Average Sheep Energy",
-    "Average Wolf Energy"
 ]
 
 GRASS_COLUMN = "Average Grass"
@@ -68,23 +87,27 @@ GRASS_COLUMN = "Average Grass"
 # 4. RUN ONE SIMULATION
 # ==================================================
 
-def run_simulation(seed):
+def run_simulation(experiment_name, parameters, seed):
     """
     Create and execute one independent simulation.
 
     Args:
-        seed: Random seed for reproducibility.
+        experiment_name: Name of the experiment.
+        parameters: Model configuration.
+        seed: Random seed.
 
     Returns:
-        A DataFrame containing the model statistics
-        recorded at every simulation step.
+        DataFrame containing the collected statistics.
     """
 
-    print(f"Running simulation with seed {seed}...")
+    print(
+        f"Running {experiment_name} "
+        f"| Seed: {seed}"
+    )
 
-    # Initialize a new ecosystem.
+    # Create a new ecosystem.
     model = EcosystemModel(
-        **MODEL_PARAMETERS,
+        **parameters,
         rng=seed
     )
 
@@ -94,35 +117,46 @@ def run_simulation(seed):
     # Retrieve collected statistics.
     df = model.datacollector.get_model_vars_dataframe()
 
-    # Associate each observation with its random seed.
-    df.insert(0, "Seed", seed)
+    # Identify the experiment and random seed.
+    df.insert(0, "Experiment", experiment_name)
+    df.insert(1, "Seed", seed)
 
     return df
 
 
 # ==================================================
-# 5. RUN MULTIPLE SIMULATIONS
+# 5. RUN ALL EXPERIMENTS
 # ==================================================
 
-def run_multiple_simulations():
+def run_all_experiments():
     """
-    Execute independent simulations using different seeds.
+    Execute all experiments using independent random seeds.
 
     Returns:
         One DataFrame containing all simulation results.
     """
 
-    simulation_results = []
+    all_simulation_results = []
 
-    for seed in SEEDS:
+    for experiment_name, parameters in EXPERIMENTS.items():
 
-        df = run_simulation(seed)
+        print("\n" + "=" * 55)
+        print(f"EXPERIMENT: {experiment_name}")
+        print("=" * 55)
 
-        simulation_results.append(df)
+        for seed in SEEDS:
 
-    # Combine all independent runs.
+            df = run_simulation(
+                experiment_name,
+                parameters,
+                seed
+            )
+
+            all_simulation_results.append(df)
+
+    # Combine all experiment results.
     all_results = pd.concat(
-        simulation_results,
+        all_simulation_results,
         ignore_index=True
     )
 
@@ -135,25 +169,31 @@ def run_multiple_simulations():
 
 def calculate_summary(all_results):
     """
-    Calculate mean and standard deviation for each
-    recorded measurement at every simulation step.
+    Calculate mean and standard deviation for every
+    measurement at each simulation step.
 
-    The calculations are performed across independent runs.
+    Statistics are calculated separately for each experiment.
     """
 
     measurement_columns = [
         column
         for column in all_results.columns
-        if column not in ("Seed", "Step")
+        if column not in ("Experiment", "Seed", "Step")
     ]
 
-    grouped = all_results.groupby("Step")[measurement_columns]
+    grouped = all_results.groupby(
+        ["Experiment", "Step"]
+    )[measurement_columns]
 
     # Calculate average values.
     mean_results = grouped.mean().add_suffix("_Mean")
 
     # Calculate standard deviations.
-    std_results = grouped.std(ddof=1).fillna(0).add_suffix("_Std")
+    std_results = (
+        grouped.std(ddof=1)
+        .fillna(0)
+        .add_suffix("_Std")
+    )
 
     # Combine both statistics.
     summary = pd.concat(
@@ -170,13 +210,12 @@ def calculate_summary(all_results):
 
 def export_results(all_results, summary):
     """
-    Export raw simulation observations and
-    aggregated experimental statistics.
+    Export raw observations and statistical summaries.
     """
 
-    raw_path = RESULTS_DIR / "simulation_runs.csv"
+    raw_path = RESULTS_DIR / "experiment_runs.csv"
 
-    summary_path = RESULTS_DIR / "simulation_summary.csv"
+    summary_path = RESULTS_DIR / "experiment_summary.csv"
 
     all_results.to_csv(
         raw_path,
@@ -199,13 +238,7 @@ def export_results(all_results, summary):
 # 8. COMMON GRAPH SETTINGS
 # ==================================================
 
-def configure_plot(
-    ax,
-    title,
-    xlabel,
-    ylabel,
-    upper_limit=None
-):
+def configure_plot(ax, title, xlabel, ylabel, upper_limit=None):
     """Apply common formatting to graphs."""
 
     ax.set_title(title, fontweight="bold")
@@ -232,21 +265,21 @@ def configure_plot(
 
 def plot_mean_with_std(
     ax,
-    summary,
+    experiment_summary,
     column,
     label,
     upper_limit=None
 ):
     """
-    Plot the mean trajectory and its ±1 standard
-    deviation interval across independent runs.
+    Plot the mean trajectory and its standard deviation
+    interval for one experiment.
     """
 
-    steps = summary["Step"]
+    steps = experiment_summary["Step"]
 
-    mean = summary[f"{column}_Mean"]
+    mean = experiment_summary[f"{column}_Mean"]
 
-    std = summary[f"{column}_Std"]
+    std = experiment_summary[f"{column}_Std"]
 
     lower = (mean - std).clip(lower=0)
 
@@ -256,51 +289,56 @@ def plot_mean_with_std(
         upper = upper.clip(upper=upper_limit)
 
     # Plot the average trajectory.
-    ax.plot(
+    line, = ax.plot(
         steps,
         mean,
         label=label,
         linewidth=2
     )
 
-    # Shade the variability between runs.
+    # Use the same color for the variability interval.
     ax.fill_between(
         steps,
         lower,
         upper,
-        alpha=0.18
+        alpha=0.15,
+        color=line.get_color()
     )
 
 
 # ==================================================
-# 10. POPULATION EVOLUTION GRAPH
+# 10. POPULATION COMPARISON GRAPH
 # ==================================================
 
-def plot_population_evolution(summary):
+def plot_population_comparison(summary):
     """
-    Compare average sheep and wolf populations
-    across independent simulation runs.
+    Compare sheep and wolf population evolution
+    across all three experiments.
     """
 
-    fig, ax = plt.subplots(figsize=(10, 5))
+    fig, ax = plt.subplots(figsize=(12, 6))
 
-    plot_mean_with_std(
-        ax,
-        summary,
-        "Sheep Population",
-        "Sheep"
-    )
+    for experiment_name in EXPERIMENTS:
 
-    plot_mean_with_std(
-        ax,
-        summary,
-        "Wolf Population",
-        "Wolves"
-    )
+        experiment_summary = summary[
+            summary["Experiment"] == experiment_name
+        ]
+
+        for column, species in [
+            ("Sheep Population", "Sheep"),
+            ("Wolf Population", "Wolves")
+        ]:
+
+            plot_mean_with_std(
+                ax,
+                experiment_summary,
+                column,
+                f"{experiment_name} - {species}"
+            )
 
     configure_plot(
         ax,
-        "Average Predator–Prey Population Evolution",
+        "Population Comparison Across Experiments",
         "Simulation Step",
         "Average Population"
     )
@@ -308,7 +346,7 @@ def plot_population_evolution(summary):
     fig.tight_layout()
 
     fig.savefig(
-        PLOTS_DIR / "population_evolution.png",
+        PLOTS_DIR / "experiment_population_comparison.png",
         dpi=300
     )
 
@@ -316,75 +354,39 @@ def plot_population_evolution(summary):
 
 
 # ==================================================
-# 11. REPRODUCTION AND PREDATION GRAPH
+# 11. ENERGY COMPARISON GRAPH
 # ==================================================
 
-def plot_population_events(summary):
+def plot_energy_comparison(summary):
     """
-    Display average births, predation and
-    energy-based deaths at every simulation step.
+    Compare average sheep and wolf energy
+    across all three experiments.
     """
 
-    fig, ax = plt.subplots(figsize=(11, 5))
+    fig, ax = plt.subplots(figsize=(12, 6))
 
-    for column in EVENT_COLUMNS:
+    for experiment_name in EXPERIMENTS:
 
-        mean_column = f"{column}_Mean"
+        experiment_summary = summary[
+            summary["Experiment"] == experiment_name
+        ]
 
-        ax.plot(
-            summary["Step"],
-            summary[mean_column],
-            label=column
-        )
+        for column, species in [
+            ("Average Sheep Energy", "Sheep"),
+            ("Average Wolf Energy", "Wolves")
+        ]:
+
+            plot_mean_with_std(
+                ax,
+                experiment_summary,
+                column,
+                f"{experiment_name} - {species}",
+                upper_limit=100
+            )
 
     configure_plot(
         ax,
-        "Average Births, Predation and Deaths",
-        "Simulation Step",
-        "Average Number of Events"
-    )
-
-    fig.tight_layout()
-
-    fig.savefig(
-        PLOTS_DIR / "population_events.png",
-        dpi=300
-    )
-
-    plt.close(fig)
-
-
-# ==================================================
-# 12. ENERGY EVOLUTION GRAPH
-# ==================================================
-
-def plot_energy_evolution(summary):
-    """
-    Display the average energy evolution
-    of sheep and wolves.
-    """
-
-    fig, ax = plt.subplots(figsize=(10, 5))
-
-    plot_mean_with_std(
-        ax,
-        summary,
-        "Average Sheep Energy",
-        "Sheep",
-        upper_limit=100
-    )
-
-    plot_mean_with_std(
-        ax,
-        summary,
-        "Average Wolf Energy",
-        "Wolves",
-        upper_limit=100
-    )
-
-    configure_plot(
-        ax,
-        "Average Animal Energy Evolution",
+        "Average Energy Comparison Across Experiments",
         "Simulation Step",
         "Average Energy",
         upper_limit=105
@@ -393,7 +395,7 @@ def plot_energy_evolution(summary):
     fig.tight_layout()
 
     fig.savefig(
-        PLOTS_DIR / "energy_evolution.png",
+        PLOTS_DIR / "experiment_energy_comparison.png",
         dpi=300
     )
 
@@ -401,24 +403,30 @@ def plot_energy_evolution(summary):
 
 
 # ==================================================
-# 13. GRASS AVAILABILITY GRAPH
+# 12. GRASS AVAILABILITY COMPARISON GRAPH
 # ==================================================
 
-def plot_grass_evolution(summary):
+def plot_grass_comparison(summary):
     """
-    Display the average quantity of grass
-    available across the grid.
+    Compare average grass availability
+    across all three experiments.
     """
 
-    fig, ax = plt.subplots(figsize=(10, 5))
+    fig, ax = plt.subplots(figsize=(12, 6))
 
-    plot_mean_with_std(
-        ax,
-        summary,
-        GRASS_COLUMN,
-        "Average Grass",
-        upper_limit=10
-    )
+    for experiment_name in EXPERIMENTS:
+
+        experiment_summary = summary[
+            summary["Experiment"] == experiment_name
+        ]
+
+        plot_mean_with_std(
+            ax,
+            experiment_summary,
+            GRASS_COLUMN,
+            experiment_name,
+            upper_limit=10
+        )
 
     ax.axhline(
         y=10,
@@ -429,7 +437,7 @@ def plot_grass_evolution(summary):
 
     configure_plot(
         ax,
-        "Average Grass Availability",
+        "Grass Availability Comparison Across Experiments",
         "Simulation Step",
         "Average Grass per Cell",
         upper_limit=10.5
@@ -438,7 +446,7 @@ def plot_grass_evolution(summary):
     fig.tight_layout()
 
     fig.savefig(
-        PLOTS_DIR / "grass_evolution.png",
+        PLOTS_DIR / "experiment_grass_comparison.png",
         dpi=300
     )
 
@@ -446,84 +454,121 @@ def plot_grass_evolution(summary):
 
 
 # ==================================================
-# 14. GENERATE ALL GRAPHS
+# 13. GENERATE ALL COMPARISON GRAPHS
 # ==================================================
 
 def generate_graphs(summary):
-    """Generate and save all analysis graphs."""
+    """Generate and save all comparison graphs."""
 
-    print("\nGENERATING GRAPHS")
-    print("-----------------")
+    print("\nGENERATING COMPARISON GRAPHS")
+    print("----------------------------")
 
-    plot_population_evolution(summary)
+    plot_population_comparison(summary)
 
-    plot_population_events(summary)
+    plot_energy_comparison(summary)
 
-    plot_energy_evolution(summary)
+    plot_grass_comparison(summary)
 
-    plot_grass_evolution(summary)
-
-    print("All graphs generated successfully!")
+    print("All comparison graphs generated successfully!")
 
 
 # ==================================================
-# 15. DISPLAY EXPERIMENT SUMMARY
+# 14. DISPLAY FINAL EXPERIMENT COMPARISON
 # ==================================================
 
-def display_final_summary(summary):
-    """Display average final ecosystem statistics."""
 
-    final_step = summary.iloc[-1]
+def display_final_summary(summary, all_results):
+    """
+    Display final population statistics and cumulative
+    event statistics across all simulation runs.
+    """
 
-    print("\nEXPERIMENT SUMMARY")
-    print("==================")
+    print("\nFINAL EXPERIMENT COMPARISON")
+    print("===========================")
 
-    print(f"Number of independent runs: {len(SEEDS)}")
+    for experiment_name in EXPERIMENTS:
 
-    print(f"Steps per simulation: {NUMBER_OF_STEPS}")
+        experiment_summary = summary[
+            summary["Experiment"] == experiment_name
+        ].sort_values("Step")
 
-    print("\nAverage final populations:")
+        experiment_results = all_results[
+            all_results["Experiment"] == experiment_name
+        ]
 
-    print(
-        f"Sheep: {final_step['Sheep Population_Mean']:.2f}"
-        f" ± {final_step['Sheep Population_Std']:.2f}"
-    )
+        final_step = experiment_summary.iloc[-1]
 
-    print(
-        f"Wolves: {final_step['Wolf Population_Mean']:.2f}"
-        f" ± {final_step['Wolf Population_Std']:.2f}"
-    )
+        print(f"\n{experiment_name}")
+        print("-" * len(experiment_name))
 
-    print("\nAverage final energy:")
+        print(
+            f"Sheep population: "
+            f"{final_step['Sheep Population_Mean']:.2f} "
+            f"± {final_step['Sheep Population_Std']:.2f}"
+        )
 
-    print(
-        f"Sheep: {final_step['Average Sheep Energy_Mean']:.2f}"
-    )
+        print(
+            f"Wolf population: "
+            f"{final_step['Wolf Population_Mean']:.2f} "
+            f"± {final_step['Wolf Population_Std']:.2f}"
+        )
 
-    print(
-        f"Wolves: {final_step['Average Wolf Energy_Mean']:.2f}"
-    )
+        print(
+            f"Average sheep energy: "
+            f"{final_step['Average Sheep Energy_Mean']:.2f}"
+        )
 
-    print(
-        f"\nAverage grass: {final_step['Average Grass_Mean']:.2f}"
-    )
+        print(
+            f"Average wolf energy: "
+            f"{final_step['Average Wolf Energy_Mean']:.2f}"
+        )
+
+        print(
+            f"Average grass: "
+            f"{final_step['Average Grass_Mean']:.2f}"
+        )
+
+        print("\nCumulative events per simulation:")
+
+        for column in EVENT_COLUMNS:
+
+            # Calculate the total events for each independent run.
+            totals_per_run = (
+                experiment_results
+                .groupby("Seed")[column]
+                .sum()
+            )
+
+            mean_total = totals_per_run.mean()
+            std_total = totals_per_run.std(ddof=1)
+
+            print(
+                f"{column}: "
+                f"{mean_total:.2f} ± {std_total:.2f}"
+            )
+
 
 
 # ==================================================
-# 16. MAIN EXECUTION
+# 15. MAIN EXECUTION
 # ==================================================
 
 def main():
-    """Execute the complete analysis workflow."""
+    """Execute the complete experimental analysis."""
 
-    print("PREDATOR–PREY SIMULATION ANALYSIS")
-    print("================================")
+    print("PREDATOR–PREY EXPERIMENTAL ANALYSIS")
+    print("==================================")
 
+    print(f"Number of experiments: {len(EXPERIMENTS)}")
     print(f"Simulation steps: {NUMBER_OF_STEPS}")
-    print(f"Independent runs: {len(SEEDS)}")
+    print(f"Independent runs per experiment: {len(SEEDS)}")
+    print(
+        f"Total simulations: "
+        f"{len(EXPERIMENTS) * len(SEEDS)}"
+    )
 
-    # Run all simulations.
-    all_results = run_multiple_simulations()
+    # Run all experiments.
+    all_results = run_all_experiments()
 
     # Calculate experimental statistics.
     summary = calculate_summary(all_results)
@@ -534,13 +579,13 @@ def main():
         summary
     )
 
-    # Generate analysis graphs.
+    # Generate comparison graphs.
     generate_graphs(summary)
 
-    # Display final results.
-    display_final_summary(summary)
+    # Display final comparison.
+    display_final_summary(summary, all_results)
 
-    print("\nANALYSIS COMPLETED SUCCESSFULLY!")
+    print("\nEXPERIMENTAL ANALYSIS COMPLETED!")
 
 
 if __name__ == "__main__":
